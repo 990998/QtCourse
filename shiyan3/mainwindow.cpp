@@ -37,9 +37,9 @@ MainWindow::MainWindow(QWidget *parent)
     QString error;
     if (!Database::instance().open(&error)) {
         QMessageBox::critical(this, QStringLiteral("数据库连接失败"),
-                              QStringLiteral("无法打开 SQLite 数据库：\n%1\n\n"
-                                             "请确认 Qt 的 SQLite 驱动（qsqlite）可用，"
-                                             "并检查程序目录是否可写。")
+                              QStringLiteral("无法连接 MySQL 数据库：\n%1\n\n"
+                                             "请确认 MySQL 服务已启动、Qt 的 MySQL 驱动（qmysql）可用，"
+                                             "并检查 dbconfig.h 中的主机、端口、用户名和密码。")
                                       .arg(error));
         QTimer::singleShot(0, qApp, &QCoreApplication::quit);
         return;

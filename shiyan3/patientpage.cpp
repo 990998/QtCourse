@@ -306,7 +306,7 @@ void PatientPage::addPatient()
     QSqlQuery insertQuery(Database::instance().database());
     insertQuery.prepare(QStringLiteral("INSERT INTO Patient(ID, ID_CARD, NAME, SEX, DOB, HEIGHT, WEIGHT, "
                                        "MOBILEPHONE, AGE, CREATEDTIMESTAMP) "
-                                       "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))"));
+                                       "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())"));
     insertQuery.addBindValue(id);
     insertQuery.addBindValue(dialog.idCard());
     insertQuery.addBindValue(dialog.name());

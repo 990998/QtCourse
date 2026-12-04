@@ -70,11 +70,11 @@ HistoryPage::HistoryPage(QWidget *parent)
 
 void HistoryPage::refresh()
 {
-    m_model->setQuery(QStringLiteral("SELECT h.TIMESTAMP AS TIMESTAMP, "
+    m_model->setQuery(QStringLiteral("SELECT h.`TIMESTAMP` AS `TIMESTAMP`, "
                                      "IFNULL(u.FULLNAME, '未知用户') AS FULLNAME, "
                                      "h.EVENT AS EVENT "
-                                     "FROM History h LEFT JOIN User u ON h.USER_ID = u.ID "
-                                     "ORDER BY h.TIMESTAMP DESC, h.rowid DESC"),
+                                     "FROM `History` h LEFT JOIN `User` u ON h.USER_ID = u.ID "
+                                     "ORDER BY h.`TIMESTAMP` DESC, h.ID DESC"),
                       Database::instance().database());
 
     while (m_model->canFetchMore())

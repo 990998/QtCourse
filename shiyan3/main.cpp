@@ -46,7 +46,7 @@ int runSelfTest(int argc, char *argv[])
     QSqlQuery insertQuery(Database::instance().database());
     insertQuery.prepare(QStringLiteral("INSERT INTO Patient(ID, ID_CARD, NAME, SEX, DOB, HEIGHT, WEIGHT, "
                                        "MOBILEPHONE, AGE, CREATEDTIMESTAMP) "
-                                       "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))"));
+                                       "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())"));
     insertQuery.addBindValue(testId);
     insertQuery.addBindValue(QStringLiteral("TESTID0001"));
     insertQuery.addBindValue(QStringLiteral("自检患者"));

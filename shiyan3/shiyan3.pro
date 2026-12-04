@@ -28,6 +28,7 @@ SOURCES += \
 
 HEADERS += \
     database.h \
+    dbconfig.h \
     studentinfo.h \
     mainwindow.h \
     loginpage.h \
