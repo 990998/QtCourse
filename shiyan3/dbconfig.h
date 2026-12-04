@@ -3,7 +3,7 @@
 
 #include <QString>
 
-// MySQL 连接配置：换电脑或改密码时只需要修改这
+// MySQL 连接配置：换电脑或改密码时只需要修改这里
 namespace DbConfig
 {
 inline QString host()     { return QStringLiteral("127.0.0.1"); }
