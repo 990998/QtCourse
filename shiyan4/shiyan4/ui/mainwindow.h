@@ -17,6 +17,8 @@ class QWidget;
 class DeviceCard;
 class DeviceManager;
 class DeviceTableModel;
+class DataService;
+class SceneRunner;
 class TcpServer;
 
 class MainWindow : public QMainWindow
@@ -38,6 +40,8 @@ private:
 
     TcpServer *m_server;
     DeviceManager *m_manager;
+    DataService *m_data;
+    SceneRunner *m_sceneRunner;
     DeviceTableModel *m_model;
 
     QTabWidget *m_tabs;

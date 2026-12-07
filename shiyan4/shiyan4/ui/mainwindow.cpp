@@ -1,11 +1,15 @@
 #include "mainwindow.h"
 
 #include "core/devicemanager.h"
+#include "core/scennerunner.h"
+#include "data/dataservice.h"
 #include "model/devicetablemodel.h"
 #include "net/tcpserver.h"
 #include "ui/devicecard.h"
+#include "ui/scenepage.h"
 
 #include <QDateTime>
+#include <QCoreApplication>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -16,6 +20,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStatusBar>
+#include <QStringList>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
@@ -25,6 +30,8 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , m_server(new TcpServer(this))
     , m_manager(new DeviceManager(this))
+    , m_data(new DataService(this))
+    , m_sceneRunner(new SceneRunner(m_manager, m_data, this))
     , m_model(new DeviceTableModel(this))
     , m_tabs(nullptr)
     , m_dashboard(nullptr)
@@ -43,7 +50,19 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_manager, &DeviceManager::statsChanged, this, &MainWindow::onStatsChanged);
     connect(m_manager, &DeviceManager::logMessage, this, &MainWindow::appendLog);
 
+    QString databaseError;
+    const bool databaseOk = m_data->open(&databaseError);
+
     buildUi();
+    connect(m_sceneRunner, &SceneRunner::logMessage, this, &MainWindow::appendLog);
+
+    if (databaseOk) {
+        appendLog(QStringLiteral("[数据库] %1").arg(m_data->databasePath()));
+    } else {
+        appendLog(QStringLiteral("[数据库] 打开失败：%1").arg(databaseError));
+        QMessageBox::warning(this, QStringLiteral("数据库打开失败"),
+                             QStringLiteral("%1\n场景联动功能不可用。").arg(databaseError));
+    }
 
     connect(m_clockTimer, &QTimer::timeout, this, [this] {
         m_model->touchTimes();
@@ -59,6 +78,20 @@ MainWindow::MainWindow(QWidget *parent)
                                  .arg(error));
     } else {
         m_statusLabel->setText(QStringLiteral("监听端口 9000 · 在线 0/0"));
+    }
+
+    // 自动化测试/演示：shiyan4.exe --auto-scene 1
+    // 启动 8 秒后自动执行指定场景（需要先启动模拟器）。
+    const QStringList arguments = QCoreApplication::arguments();
+    const int autoSceneIndex = arguments.indexOf(QStringLiteral("--auto-scene"));
+    if (autoSceneIndex >= 0) {
+        int sceneId = 1;
+        if (autoSceneIndex + 1 < arguments.size())
+            sceneId = arguments.at(autoSceneIndex + 1).toInt();
+        QTimer::singleShot(8000, this, [this, sceneId] {
+            appendLog(QStringLiteral("[自动测试] 执行场景 %1").arg(sceneId));
+            m_sceneRunner->start(sceneId);
+        });
     }
 }
 
@@ -92,6 +125,8 @@ void MainWindow::buildUi()
     m_tabs->addTab(m_table, QStringLiteral("设备列表"));
 
     m_tabs->addTab(createLogPage(), QStringLiteral("通信日志"));
+    m_tabs->insertTab(1, new ScenePage(m_sceneRunner, m_data, m_manager, this),
+                      QStringLiteral("场景联动"));
 
     m_statusLabel = new QLabel(QStringLiteral("未启动"), this);
     statusBar()->addPermanentWidget(m_statusLabel);

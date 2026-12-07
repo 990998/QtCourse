@@ -2,9 +2,9 @@
 
 对应 2026 秋季《Qt 应用程序开发》课程设计题库 **第 1 题**。
 
-当前版本是一个**可运行的最小闭环**：模拟设备通过 TCP 接入、注册、心跳、上报状态，主程序用 Model/View 展示设备并下发单设备控制命令。
+当前版本已完成：设备接入、心跳与状态同步、单设备控制，以及**场景联动**（SQLite 存场景与执行记录，`SceneRunner` 顺序下发、等待 ACK 与状态回报、超时重试、执行进度窗口）。
 
-场景联动、SQLite、历史曲线、测试用例与报告是下一步工作，见文末清单。
+历史曲线、告警、测试用例与报告是下一步工作，见文末清单。
 
 ## 目录结构
 
@@ -12,10 +12,11 @@
 shiyan4/
 ├── shiyan4/                   Qt 主程序（Qt Creator 工程，监控端）
 │   ├── shiyan4.pro
-│   ├── core/                  协议、设备注册表、心跳超时
+│   ├── core/                  协议、设备注册表、心跳超时、场景状态机
+│   ├── data/                  SQLite（场景 / 执行记录 / 命令任务）
 │   ├── net/                   QTcpServer / 每连接 Session
 │   ├── model/                 设备表 Model（QAbstractTableModel）
-│   └── ui/                    主窗口、设备卡片
+│   └── ui/                    主窗口、设备卡片、场景页、执行进度窗口
 ├── DeviceSimulator/           独立模拟器（6 台虚拟设备）
 ├── run.bat                    一键启动
 └── README.md
@@ -69,6 +70,8 @@ mingw32-make -j4
 DeviceSimulator.exe --auto                :: 自动启动 6 台设备
 DeviceSimulator.exe --auto --no-heartbeat :: 不发送心跳，用于验证离线判定
 DeviceSimulator.exe --auto --no-ack       :: 收到命令不应答，用于验证超时重试
+
+shiyan4.exe --auto-scene 1                :: 启动 8 秒后自动执行“回家”，用于测试
 ```
 
 模拟设备：
@@ -111,7 +114,36 @@ DeviceSimulator.exe --auto --no-ack       :: 收到命令不应答，用于验�
 - **command_ack 只代表“收到命令”**，界面状态以设备后续上报的 `state` 为准。
 - 重复 `device_id` 注册会关闭旧连接；非法 JSON、缺字段、超长帧都会被拒绝并写入“通信日志”。
 
-## 已实现（骨架）
+## 场景联动与数据库
+
+SQLite 文件在 exe 同目录：`smarthome.db`，首次运行自动建表并写入三个场景。
+
+主要表：
+
+| 表 | 用途 |
+|---|---|
+| scene | 场景（回家/离家/睡眠） |
+| scene_action | 场景动作：设备、命令、参数、延迟、顺序 |
+| scene_run | 每次执行的开始/结束时间、状态、汇总 |
+| command_task | 每条下发命令的 seq、应答状态、重试次数、错误 |
+
+内置场景：
+
+| 场景 | 动作 |
+|---|---|
+| 回家 | 客厅灯开 → 窗帘 100% → 空调制冷 26℃ |
+| 离家 | 客厅灯关 → 卧室灯关 → 空调关 → 窗帘 0% |
+| 睡眠 | 客厅灯关 → 卧室灯开 → 亮度 10% → 空调 27℃ |
+
+执行规则：
+
+- 按 `sort` 顺序执行，动作之间按 `delay_ms` 间隔。
+- 下发后 2.5 秒无 `command_ack` → 重试一次；再超时标记失败。
+- 收到 ACK 后等设备 `state` 上报，3 秒内收到才算“执行成功”；只应答无状态按成功并提示。
+- 设备离线或设备返回 `result != ok` 直接标记失败。
+- 结束后写入 `scene_run.summary`，例如 `回家：2/3 成功，失败：curtain-01`。
+
+## 已实现
 
 - TCP 多连接接入、粘包/半包拆帧、单帧长度限制
 - 设备注册与重复注册处理
@@ -119,6 +151,8 @@ DeviceSimulator.exe --auto --no-ack       :: 收到命令不应答，用于验�
 - 遥测/状态上报与界面刷新
 - 单设备控制：灯/空调 `set_power`、窗帘 `set_position`
 - 设备卡片看板 + 设备列表（Model/View）+ 通信日志
+- SQLite 场景表、执行记录、命令任务记录
+- 场景联动：顺序下发、ACK/状态双确认、超时重试、执行进度窗口、失败汇总
 - 模拟器故障注入：断线、非法报文、暂停心跳、不应答命令
 
 ## 演示步骤
@@ -130,15 +164,28 @@ DeviceSimulator.exe --auto --no-ack       :: 收到命令不应答，用于验�
 5. 勾选“暂停心跳”，等待约 15 秒，设备逐个变为离线。
 6. 勾选“不应答命令”后控制设备，观察命令只有下发没有应答。
 7. 点“发送非法报文”，通信日志出现“[协议错误]”。
+8. 切到“场景联动”，点“回家”，进度窗口逐条显示：下发中 → 已应答 → 成功。
+9. 让窗帘离线后再执行“睡眠”，汇总显示 `3/4 成功，失败：curtain-01`。
+10. 用 DB Browser for SQLite 打开 `smarthome.db`，查看 `scene_run` 与 `command_task` 记录。
 
 ## 下一步（按评分点推进）
 
-1. **SQLite**：device / telemetry / command_task / event 四张表，写库放到工作线程。
-2. **场景联动（核心）**：`scene` + `scene_action` 表，`SceneRunner` 状态机按顺序下发多设备命令，弹执行进度，汇总“3/4 成功”。
-3. **历史与告警**：Qt Charts 曲线、阈值告警、事件列表。
-4. **命令超时重试**：2 秒无 ACK 重试一次，仍失败标记超时。
-5. **导出**：历史数据导出 CSV。
-6. **测试与交付**：≥5 个测试用例、Release 打包、演示视频、报告。
+1. **历史与告警**：遥测落库、Qt Charts 曲线、阈值告警、事件列表。
+2. **持久化完善**：device / telemetry / event 表，写库移到工作线程。
+3. **导出**：历史数据导出 CSV。
+4. **健壮性**：设备重连后场景状态校验、重复 seq 去重。
+5. **测试与交付**：≥5 个测试用例、Release 打包、演示视频、报告、Git 提交记录。
+
+## 部署（Release 交付）
+
+先编译 Release，再对 exe 运行 windeployqt（会带上 Qt5Sql 和 `sqldrivers/qsqlite.dll`）：
+
+```bat
+E:\Qt\5.12.11\mingw73_64\bin\windeployqt.exe --release --compiler-runtime ^
+    shiyan4\build\release\shiyan4.exe
+```
+
+然后把整个 `release` 目录打包。`smarthome.db` 可以一并提交（含场景和演示记录），也可以删掉让程序首次运行时重新生成。
 
 ## 注意
 

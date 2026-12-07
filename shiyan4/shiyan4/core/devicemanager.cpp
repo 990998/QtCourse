@@ -215,6 +215,7 @@ void DeviceManager::handleState(Session *session, const QJsonObject &object)
     emit logMessage(QStringLiteral("[状态] %1 → %2")
                         .arg(deviceId, it->stateText()));
     emit deviceUpdated(*it);
+    emit stateReported(deviceId);
 }
 
 void DeviceManager::handleAck(Session *session, const QJsonObject &object)
@@ -230,6 +231,7 @@ void DeviceManager::handleAck(Session *session, const QJsonObject &object)
                         .arg(deviceId)
                         .arg(seq)
                         .arg(result));
+    emit commandAcked(deviceId, seq, result);
 }
 
 void DeviceManager::checkHeartbeats()
