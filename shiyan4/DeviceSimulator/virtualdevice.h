@@ -30,6 +30,7 @@ public:
     void forceDisconnect();
     void setHeartbeatPaused(bool paused);
     void setNoAck(bool noAck);
+    void setSimulateAlarm(bool enabled);
     void sendInvalidFrame();
 
     QString id() const { return m_config.id; }
@@ -75,6 +76,7 @@ private:
     bool m_running = false;
     bool m_heartbeatPaused = false;
     bool m_noAck = false;
+    bool m_simulateAlarm = false;
 };
 
 #endif // VIRTUALDEVICE_H

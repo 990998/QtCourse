@@ -39,6 +39,7 @@ private:
     QPushButton *m_runButton;
     QCheckBox *m_pauseHeartbeat;
     QCheckBox *m_noAck;
+    QCheckBox *m_alarmSim;
     QTableWidget *m_table;
     QPlainTextEdit *m_log;
 

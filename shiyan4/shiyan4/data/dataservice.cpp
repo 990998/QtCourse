@@ -102,7 +102,26 @@ bool DataService::createTables(QString *error)
             " retry_count INTEGER DEFAULT 0,"
             " sent_at INTEGER,"
             " ack_at INTEGER,"
-            " error TEXT)")
+            " error TEXT)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS telemetry ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " device_id TEXT NOT NULL,"
+            " metric TEXT NOT NULL,"
+            " value REAL,"
+            " ts INTEGER NOT NULL)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS idx_telemetry_device_metric_ts"
+            " ON telemetry(device_id, metric, ts)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS event ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " device_id TEXT,"
+            " level TEXT,"
+            " title TEXT,"
+            " detail TEXT,"
+            " acknowledged INTEGER DEFAULT 0,"
+            " ts INTEGER NOT NULL)")
     };
 
     QSqlQuery query(m_db);
@@ -338,5 +357,104 @@ void DataService::updateCommandTask(int seq, const QString &status, int retryCou
         query.addBindValue(error);
         query.addBindValue(seq);
     }
+    query.exec();
+}
+
+void DataService::addTelemetry(const QString &deviceId, const QString &metric,
+                               double value, qint64 timestamp)
+{
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "INSERT INTO telemetry(device_id, metric, value, ts) VALUES(?, ?, ?, ?)"));
+    query.addBindValue(deviceId);
+    query.addBindValue(metric);
+    query.addBindValue(value);
+    query.addBindValue(timestamp > 0 ? timestamp : nowSec());
+    query.exec();
+}
+
+QVector<TelemetryPoint> DataService::telemetry(const QString &deviceId,
+                                               const QString &metric,
+                                               qint64 fromTimestamp) const
+{
+    QVector<TelemetryPoint> result;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT ts, value FROM telemetry"
+        " WHERE device_id = ? AND metric = ? AND ts >= ?"
+        " ORDER BY ts"));
+    query.addBindValue(deviceId);
+    query.addBindValue(metric);
+    query.addBindValue(fromTimestamp);
+    if (!query.exec())
+        return result;
+
+    while (query.next()) {
+        TelemetryPoint point;
+        point.timestamp = query.value(0).toLongLong();
+        point.value = query.value(1).toDouble();
+        result.append(point);
+    }
+    return result;
+}
+
+QStringList DataService::telemetryDevices() const
+{
+    QStringList result;
+    QSqlQuery query(m_db);
+    if (!query.exec(QStringLiteral(
+            "SELECT DISTINCT device_id FROM telemetry ORDER BY device_id")))
+        return result;
+
+    while (query.next())
+        result.append(query.value(0).toString());
+    return result;
+}
+
+void DataService::addEvent(const QString &deviceId, const QString &level,
+                           const QString &title, const QString &detail)
+{
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "INSERT INTO event(device_id, level, title, detail, acknowledged, ts)"
+        " VALUES(?, ?, ?, ?, 0, ?)"));
+    query.addBindValue(deviceId);
+    query.addBindValue(level);
+    query.addBindValue(title);
+    query.addBindValue(detail);
+    query.addBindValue(nowSec());
+    query.exec();
+}
+
+QList<EventRecord> DataService::events(int limit) const
+{
+    QList<EventRecord> result;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, device_id, level, title, detail, acknowledged, ts"
+        " FROM event ORDER BY ts DESC, id DESC LIMIT ?"));
+    query.addBindValue(limit);
+    if (!query.exec())
+        return result;
+
+    while (query.next()) {
+        EventRecord record;
+        record.id = query.value(0).toInt();
+        record.deviceId = query.value(1).toString();
+        record.level = query.value(2).toString();
+        record.title = query.value(3).toString();
+        record.detail = query.value(4).toString();
+        record.acknowledged = query.value(5).toInt() != 0;
+        record.timestamp = query.value(6).toLongLong();
+        result.append(record);
+    }
+    return result;
+}
+
+void DataService::acknowledgeEvent(int eventId)
+{
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("UPDATE event SET acknowledged = 1 WHERE id = ?"));
+    query.addBindValue(eventId);
     query.exec();
 }

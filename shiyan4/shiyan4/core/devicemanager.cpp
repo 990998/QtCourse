@@ -196,7 +196,9 @@ void DeviceManager::handleTelemetry(Session *session, const QJsonObject &object)
         return;
 
     // 遥测只更新业务状态，不作为心跳依据；在线判定由 heartbeat 负责。
-    it->state = object.value(QStringLiteral("payload")).toObject();
+    const QJsonObject payload = object.value(QStringLiteral("payload")).toObject();
+    it->state = payload;
+    emit telemetryReceived(deviceId, payload);
     emit deviceUpdated(*it);
 }
 

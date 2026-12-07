@@ -34,6 +34,7 @@ signals:
     void deviceAdded(const DeviceInfo &info);
     void deviceUpdated(const DeviceInfo &info);
     void stateReported(const QString &deviceId);
+    void telemetryReceived(const QString &deviceId, const QJsonObject &payload);
     void commandAcked(const QString &deviceId, int seq, const QString &result);
     void statsChanged(int online, int total);
     void logMessage(const QString &text);

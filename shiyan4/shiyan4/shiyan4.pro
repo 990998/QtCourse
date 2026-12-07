@@ -1,4 +1,4 @@
-QT += core gui network sql widgets
+QT += charts core gui network sql widgets
 
 TEMPLATE = app
 TARGET = shiyan4
@@ -18,6 +18,7 @@ SOURCES += \
     core/devicestate.cpp \
     core/devicemanager.cpp \
     core/scennerunner.cpp \
+    core/alertmanager.cpp \
     data/dataservice.cpp \
     net/session.cpp \
     net/tcpserver.cpp \
@@ -25,7 +26,8 @@ SOURCES += \
     ui/devicecard.cpp \
     ui/mainwindow.cpp \
     ui/scenepage.cpp \
-    ui/sceneprogressdialog.cpp
+    ui/sceneprogressdialog.cpp \
+    ui/historypage.cpp
 
 HEADERS += \
     core/protocol.h \
@@ -33,6 +35,7 @@ HEADERS += \
     core/devicemanager.h \
     core/scenemodel.h \
     core/scennerunner.h \
+    core/alertmanager.h \
     data/dataservice.h \
     net/session.h \
     net/tcpserver.h \
@@ -40,4 +43,5 @@ HEADERS += \
     ui/devicecard.h \
     ui/mainwindow.h \
     ui/scenepage.h \
-    ui/sceneprogressdialog.h
+    ui/sceneprogressdialog.h \
+    ui/historypage.h

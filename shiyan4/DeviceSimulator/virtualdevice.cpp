@@ -92,6 +92,26 @@ void VirtualDevice::sendInvalidFrame()
     emit logMessage(QStringLiteral("已发送一帧非法 JSON"));
 }
 
+void VirtualDevice::setSimulateAlarm(bool enabled)
+{
+    if (m_simulateAlarm == enabled)
+        return;
+    m_simulateAlarm = enabled;
+
+    if (m_config.type == QLatin1String("sensor")) {
+        if (enabled) {
+            m_state.insert(QStringLiteral("temperature"), 31.8);
+            m_state.insert(QStringLiteral("humidity"), 78.0);
+            emit logMessage(QStringLiteral("模拟温湿度超限：约 32℃ / 78%"));
+        } else {
+            m_state.insert(QStringLiteral("temperature"), 25.5);
+            m_state.insert(QStringLiteral("humidity"), 55.0);
+            emit logMessage(QStringLiteral("恢复正常温湿度：约 25.5℃ / 55%"));
+        }
+        sendTelemetry();
+    }
+}
+
 QString VirtualDevice::typeName() const
 {
     if (m_config.type == QLatin1String("light"))
@@ -262,10 +282,19 @@ void VirtualDevice::sendTelemetry()
 
     double temperature = m_state.value(QStringLiteral("temperature")).toDouble(25.5);
     double humidity = m_state.value(QStringLiteral("humidity")).toDouble(55.0);
-    temperature += (int(QRandomGenerator::global()->bounded(11)) - 5) / 10.0;
-    humidity += (int(QRandomGenerator::global()->bounded(11)) - 5) / 5.0;
-    m_state.insert(QStringLiteral("temperature"), qBound(18.0, temperature, 35.0));
-    m_state.insert(QStringLiteral("humidity"), qBound(30.0, humidity, 80.0));
+    if (m_simulateAlarm) {
+        temperature = 31.5 + (int(QRandomGenerator::global()->bounded(11)) - 5) / 10.0;
+        humidity = 78.0 + (int(QRandomGenerator::global()->bounded(11)) - 5) / 5.0;
+        temperature = qBound(30.5, temperature, 33.0);
+        humidity = qBound(76.0, humidity, 82.0);
+    } else {
+        temperature += (int(QRandomGenerator::global()->bounded(11)) - 5) / 10.0;
+        humidity += (int(QRandomGenerator::global()->bounded(11)) - 5) / 5.0;
+        temperature = qBound(18.0, temperature, 35.0);
+        humidity = qBound(30.0, humidity, 80.0);
+    }
+    m_state.insert(QStringLiteral("temperature"), temperature);
+    m_state.insert(QStringLiteral("humidity"), humidity);
 
     QJsonObject object;
     object.insert(QStringLiteral("msg_type"), QStringLiteral("telemetry"));

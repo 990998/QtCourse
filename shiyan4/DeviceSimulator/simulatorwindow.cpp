@@ -37,6 +37,7 @@ SimulatorWindow::SimulatorWindow(QWidget *parent)
     , m_runButton(nullptr)
     , m_pauseHeartbeat(nullptr)
     , m_noAck(nullptr)
+    , m_alarmSim(nullptr)
     , m_table(nullptr)
     , m_log(nullptr)
 {
@@ -53,6 +54,8 @@ SimulatorWindow::SimulatorWindow(QWidget *parent)
         m_pauseHeartbeat->setChecked(true);
     if (arguments.contains(QStringLiteral("--no-ack")))
         m_noAck->setChecked(true);
+    if (arguments.contains(QStringLiteral("--alarm")))
+        m_alarmSim->setChecked(true);
     if (arguments.contains(QStringLiteral("--auto")))
         QTimer::singleShot(300, this, &SimulatorWindow::toggleRunning);
 }
@@ -91,11 +94,13 @@ void SimulatorWindow::buildUi()
     auto *invalidButton = new QPushButton(QStringLiteral("发送非法报文"), faultBox);
     m_pauseHeartbeat = new QCheckBox(QStringLiteral("暂停心跳"), faultBox);
     m_noAck = new QCheckBox(QStringLiteral("不应答命令"), faultBox);
+    m_alarmSim = new QCheckBox(QStringLiteral("模拟温湿度超限"), faultBox);
     faultLayout->addWidget(disconnectButton);
     faultLayout->addWidget(invalidButton);
     faultLayout->addSpacing(12);
     faultLayout->addWidget(m_pauseHeartbeat);
     faultLayout->addWidget(m_noAck);
+    faultLayout->addWidget(m_alarmSim);
     faultLayout->addStretch(1);
     root->addWidget(faultBox);
 
@@ -130,6 +135,10 @@ void SimulatorWindow::buildUi()
     connect(invalidButton, &QPushButton::clicked, this, &SimulatorWindow::onInvalidFrames);
     connect(m_pauseHeartbeat, &QCheckBox::toggled, this, &SimulatorWindow::onHeartbeatPaused);
     connect(m_noAck, &QCheckBox::toggled, this, &SimulatorWindow::onNoAckChanged);
+    connect(m_alarmSim, &QCheckBox::toggled, this, [this](bool enabled) {
+        for (VirtualDevice *device : m_devices)
+            device->setSimulateAlarm(enabled);
+    });
 }
 
 void SimulatorWindow::toggleRunning()
@@ -192,6 +201,7 @@ void SimulatorWindow::buildDevices()
 
         device->setHeartbeatPaused(m_pauseHeartbeat->isChecked());
         device->setNoAck(m_noAck->isChecked());
+        device->setSimulateAlarm(m_alarmSim->isChecked());
 
         m_devices.append(device);
     }

@@ -18,6 +18,8 @@ class DeviceCard;
 class DeviceManager;
 class DeviceTableModel;
 class DataService;
+class AlertManager;
+class HistoryPage;
 class SceneRunner;
 class TcpServer;
 
@@ -32,6 +34,8 @@ private slots:
     void onDeviceUpdated(const DeviceInfo &info);
     void onStatsChanged(int online, int total);
     void onActionRequested(const QString &deviceId);
+    void onTelemetry(const QString &deviceId, const QJsonObject &payload);
+    void onAlertsChanged(int activeCount, const QString &latest);
     void appendLog(const QString &text);
 
 private:
@@ -42,7 +46,10 @@ private:
     DeviceManager *m_manager;
     DataService *m_data;
     SceneRunner *m_sceneRunner;
+    AlertManager *m_alertManager;
     DeviceTableModel *m_model;
+    HistoryPage *m_historyPage;
+    QLabel *m_alertBanner;
 
     QTabWidget *m_tabs;
     QWidget *m_dashboard;

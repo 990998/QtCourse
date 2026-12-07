@@ -1,11 +1,13 @@
 #include "mainwindow.h"
 
+#include "core/alertmanager.h"
 #include "core/devicemanager.h"
 #include "core/scennerunner.h"
 #include "data/dataservice.h"
 #include "model/devicetablemodel.h"
 #include "net/tcpserver.h"
 #include "ui/devicecard.h"
+#include "ui/historypage.h"
 #include "ui/scenepage.h"
 
 #include <QDateTime>
@@ -32,7 +34,10 @@ MainWindow::MainWindow(QWidget *parent)
     , m_manager(new DeviceManager(this))
     , m_data(new DataService(this))
     , m_sceneRunner(new SceneRunner(m_manager, m_data, this))
+    , m_alertManager(new AlertManager(m_data, this))
     , m_model(new DeviceTableModel(this))
+    , m_historyPage(nullptr)
+    , m_alertBanner(nullptr)
     , m_tabs(nullptr)
     , m_dashboard(nullptr)
     , m_cardLayout(nullptr)
@@ -49,6 +54,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_manager, &DeviceManager::deviceUpdated, this, &MainWindow::onDeviceUpdated);
     connect(m_manager, &DeviceManager::statsChanged, this, &MainWindow::onStatsChanged);
     connect(m_manager, &DeviceManager::logMessage, this, &MainWindow::appendLog);
+    connect(m_manager, &DeviceManager::telemetryReceived, this, &MainWindow::onTelemetry);
+    connect(m_alertManager, &AlertManager::logMessage, this, &MainWindow::appendLog);
+    connect(m_alertManager, &AlertManager::alertChanged, this, &MainWindow::onAlertsChanged);
 
     QString databaseError;
     const bool databaseOk = m_data->open(&databaseError);
@@ -104,10 +112,24 @@ void MainWindow::buildUi()
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     m_dashboard = new QWidget(scroll);
-    m_cardLayout = new QGridLayout(m_dashboard);
-    m_cardLayout->setContentsMargins(18, 18, 18, 18);
+    auto *dashboardLayout = new QVBoxLayout(m_dashboard);
+    dashboardLayout->setContentsMargins(18, 16, 18, 16);
+    dashboardLayout->setSpacing(10);
+
+    m_alertBanner = new QLabel(m_dashboard);
+    m_alertBanner->setWordWrap(true);
+    m_alertBanner->setStyleSheet(QStringLiteral(
+        "background:#fdecec; color:#b42318; border:1px solid #f5c2c0;"
+        " border-radius:8px; padding:8px 12px; font-size:13px;"));
+    m_alertBanner->hide();
+    dashboardLayout->addWidget(m_alertBanner);
+
+    auto *cardsHost = new QWidget(m_dashboard);
+    m_cardLayout = new QGridLayout(cardsHost);
+    m_cardLayout->setContentsMargins(0, 0, 0, 0);
     m_cardLayout->setSpacing(12);
     m_cardLayout->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    dashboardLayout->addWidget(cardsHost, 1);
     scroll->setWidget(m_dashboard);
     m_tabs->addTab(scroll, QStringLiteral("设备看板"));
 
@@ -123,6 +145,9 @@ void MainWindow::buildUi()
     m_table->horizontalHeader()->setSectionResizeMode(DeviceTableModel::StatusColumn,
                                                      QHeaderView::ResizeToContents);
     m_tabs->addTab(m_table, QStringLiteral("设备列表"));
+
+    m_historyPage = new HistoryPage(m_data, m_manager, m_alertManager, this);
+    m_tabs->addTab(m_historyPage, QStringLiteral("历史与告警"));
 
     m_tabs->addTab(createLogPage(), QStringLiteral("通信日志"));
     m_tabs->insertTab(1, new ScenePage(m_sceneRunner, m_data, m_manager, this),
@@ -201,6 +226,43 @@ void MainWindow::onActionRequested(const QString &deviceId)
         QJsonObject params;
         params.insert(QStringLiteral("position"), position >= 50 ? 0 : 100);
         m_manager->sendCommand(deviceId, QStringLiteral("set_position"), params);
+    }
+}
+
+void MainWindow::onTelemetry(const QString &deviceId, const QJsonObject &payload)
+{
+    if (payload.contains(QStringLiteral("temperature"))) {
+        m_data->addTelemetry(deviceId, QStringLiteral("temperature"),
+                             payload.value(QStringLiteral("temperature")).toDouble());
+    }
+    if (payload.contains(QStringLiteral("humidity"))) {
+        m_data->addTelemetry(deviceId, QStringLiteral("humidity"),
+                             payload.value(QStringLiteral("humidity")).toDouble());
+    }
+
+    m_alertManager->processTelemetry(deviceId, payload);
+}
+
+void MainWindow::onAlertsChanged(int activeCount, const QString &latest)
+{
+    if (m_alertBanner) {
+        if (activeCount > 0) {
+            m_alertBanner->setText(QStringLiteral("⚠ 当前 %1 条告警 · %2")
+                                       .arg(activeCount)
+                                       .arg(latest));
+            m_alertBanner->show();
+        } else {
+            m_alertBanner->hide();
+        }
+    }
+
+    if (m_historyPage && m_tabs) {
+        const int index = m_tabs->indexOf(m_historyPage);
+        if (index >= 0) {
+            m_tabs->setTabText(index, activeCount > 0
+                                          ? QStringLiteral("历史与告警 (%1)").arg(activeCount)
+                                          : QStringLiteral("历史与告警"));
+        }
     }
 }
 
