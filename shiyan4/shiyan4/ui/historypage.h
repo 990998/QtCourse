@@ -35,6 +35,8 @@ private slots:
     void refreshChart();
     void refreshEvents();
     void acknowledgeSelected();
+    void exportTelemetry();
+    void exportEvents();
 
 private:
     void buildUi();

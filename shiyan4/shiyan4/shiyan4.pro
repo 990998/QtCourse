@@ -19,6 +19,7 @@ SOURCES += \
     core/devicemanager.cpp \
     core/scennerunner.cpp \
     core/alertmanager.cpp \
+    core/csvutil.cpp \
     data/dataservice.cpp \
     net/session.cpp \
     net/tcpserver.cpp \
@@ -36,6 +37,7 @@ HEADERS += \
     core/scenemodel.h \
     core/scennerunner.h \
     core/alertmanager.h \
+    core/csvutil.h \
     data/dataservice.h \
     net/session.h \
     net/tcpserver.h \

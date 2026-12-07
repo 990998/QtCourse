@@ -1,6 +1,7 @@
 #include "historypage.h"
 
 #include "core/alertmanager.h"
+#include "core/csvutil.h"
 #include "core/devicemanager.h"
 #include "data/dataservice.h"
 
@@ -14,9 +15,12 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDir>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPen>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -104,6 +108,9 @@ void HistoryPage::buildUi()
     auto *refreshButton = new QPushButton(QStringLiteral("刷新"), this);
     controls->addWidget(refreshButton);
 
+    auto *exportButton = new QPushButton(QStringLiteral("导出曲线 CSV"), this);
+    controls->addWidget(exportButton);
+
     m_autoRefresh = new QCheckBox(QStringLiteral("自动刷新"), this);
     m_autoRefresh->setChecked(true);
     controls->addWidget(m_autoRefresh);
@@ -141,6 +148,8 @@ void HistoryPage::buildUi()
     eventHeader->addStretch(1);
     m_ackButton = new QPushButton(QStringLiteral("确认选中告警"), this);
     eventHeader->addWidget(m_ackButton);
+    auto *exportEventsButton = new QPushButton(QStringLiteral("导出告警 CSV"), this);
+    eventHeader->addWidget(exportEventsButton);
     root->addLayout(eventHeader);
 
     m_eventModel = new QStandardItemModel(this);
@@ -165,6 +174,7 @@ void HistoryPage::buildUi()
     root->addWidget(m_eventTable, 2);
 
     connect(refreshButton, &QPushButton::clicked, this, &HistoryPage::refreshChart);
+    connect(exportButton, &QPushButton::clicked, this, &HistoryPage::exportTelemetry);
     connect(m_deviceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { refreshChart(); });
     connect(m_metricCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -178,6 +188,7 @@ void HistoryPage::buildUi()
             m_refreshTimer->stop();
     });
     connect(m_ackButton, &QPushButton::clicked, this, &HistoryPage::acknowledgeSelected);
+    connect(exportEventsButton, &QPushButton::clicked, this, &HistoryPage::exportEvents);
 }
 
 void HistoryPage::refreshDevices()
@@ -326,4 +337,128 @@ void HistoryPage::acknowledgeSelected()
 
     m_data->acknowledgeEvent(eventId);
     refreshEvents();
+}
+
+void HistoryPage::exportTelemetry()
+{
+    const QString deviceId = m_deviceCombo->currentData().toString();
+    if (deviceId.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("导出遥测"),
+                                 QStringLiteral("当前没有可导出的设备。"));
+        return;
+    }
+
+    const QString metric = m_metricCombo->currentData().toString();
+    const int seconds = m_rangeCombo->currentData().toInt();
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const qint64 from = seconds > 0 ? now - seconds : 0;
+    const QVector<TelemetryPoint> points = m_data->telemetry(deviceId, metric, from);
+
+    if (points.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("导出遥测"),
+                                 QStringLiteral("当前筛选条件下没有遥测数据。"));
+        return;
+    }
+
+    const DeviceInfo info = m_manager->device(deviceId);
+    const QString deviceName = info.name.isEmpty() ? deviceId : info.name;
+    const QString metricName = metric == QLatin1String("humidity")
+                                   ? QStringLiteral("湿度")
+                                   : QStringLiteral("温度");
+
+    const QStringList header = {QStringLiteral("时间"),
+                                QStringLiteral("时间戳(秒)"),
+                                QStringLiteral("设备ID"),
+                                QStringLiteral("设备名称"),
+                                QStringLiteral("指标"),
+                                QStringLiteral("数值")};
+
+    QList<QStringList> rows;
+    rows.reserve(points.size());
+    for (const TelemetryPoint &point : points) {
+        rows.append({QDateTime::fromSecsSinceEpoch(point.timestamp)
+                         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")),
+                     QString::number(point.timestamp),
+                     deviceId,
+                     deviceName,
+                     metricName,
+                     QString::number(point.value, 'f', 2)});
+    }
+
+    const QString defaultName = QStringLiteral("telemetry_%1_%2_%3.csv")
+                                    .arg(deviceId, metric,
+                                         QDateTime::currentDateTime()
+                                             .toString(QStringLiteral("yyyyMMdd_HHmmss")));
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出遥测数据"),
+        QDir::home().filePath(defaultName), QStringLiteral("CSV 文件 (*.csv)"));
+    if (path.isEmpty())
+        return;
+
+    QString error;
+    if (!CsvUtil::writeRows(path, header, rows, &error)) {
+        QMessageBox::warning(this, QStringLiteral("导出失败"), error);
+        return;
+    }
+
+    QMessageBox::information(this, QStringLiteral("导出成功"),
+                             QStringLiteral("已导出 %1 条记录到：\n%2")
+                                 .arg(rows.size())
+                                 .arg(path));
+}
+
+void HistoryPage::exportEvents()
+{
+    const QList<EventRecord> records = m_data->events(500);
+    if (records.isEmpty()) {
+        QMessageBox::information(this, QStringLiteral("导出告警"),
+                                 QStringLiteral("当前没有告警事件可导出。"));
+        return;
+    }
+
+    const QStringList header = {QStringLiteral("时间"),
+                                QStringLiteral("设备ID"),
+                                QStringLiteral("设备名称"),
+                                QStringLiteral("级别"),
+                                QStringLiteral("标题"),
+                                QStringLiteral("详情"),
+                                QStringLiteral("是否确认")};
+
+    QList<QStringList> rows;
+    rows.reserve(records.size());
+    for (const EventRecord &record : records) {
+        const DeviceInfo info = m_manager->device(record.deviceId);
+        const QString deviceName = info.name.isEmpty() ? record.deviceId : info.name;
+        rows.append({QDateTime::fromSecsSinceEpoch(record.timestamp)
+                         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")),
+                     record.deviceId,
+                     deviceName,
+                     record.level == QLatin1String("warning")
+                         ? QStringLiteral("告警")
+                         : QStringLiteral("恢复"),
+                     record.title,
+                     record.detail,
+                     record.acknowledged ? QStringLiteral("已确认")
+                                         : QStringLiteral("未确认")});
+    }
+
+    const QString defaultName = QStringLiteral("events_%1.csv")
+                                    .arg(QDateTime::currentDateTime()
+                                             .toString(QStringLiteral("yyyyMMdd_HHmmss")));
+    const QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("导出告警事件"),
+        QDir::home().filePath(defaultName), QStringLiteral("CSV 文件 (*.csv)"));
+    if (path.isEmpty())
+        return;
+
+    QString error;
+    if (!CsvUtil::writeRows(path, header, rows, &error)) {
+        QMessageBox::warning(this, QStringLiteral("导出失败"), error);
+        return;
+    }
+
+    QMessageBox::information(this, QStringLiteral("导出成功"),
+                             QStringLiteral("已导出 %1 条事件到：\n%2")
+                                 .arg(rows.size())
+                                 .arg(path));
 }
