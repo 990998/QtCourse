@@ -41,6 +41,8 @@ VirtualDevice::VirtualDevice(const Config &config, QObject *parent)
 
 void VirtualDevice::start()
 {
+    if (m_suspended)
+        return;
     m_running = true;
     if (m_socket->state() == QAbstractSocket::UnconnectedState)
         m_socket->connectToHost(m_config.host, m_config.port);
@@ -90,6 +92,27 @@ void VirtualDevice::sendInvalidFrame()
         return;
     m_socket->write("this is not a valid json frame\n");
     emit logMessage(QStringLiteral("已发送一帧非法 JSON"));
+}
+
+void VirtualDevice::setSuspended(bool suspended)
+{
+    if (m_suspended == suspended)
+        return;
+    m_suspended = suspended;
+
+    if (suspended) {
+        m_reconnectTimer->stop();
+        m_heartbeatTimer->stop();
+        m_telemetryTimer->stop();
+        m_motionTimer->stop();
+        m_socket->abort();
+        emit logMessage(QStringLiteral("设备已挂起（模拟离线）"));
+    } else {
+        emit logMessage(QStringLiteral("设备恢复连接"));
+        if (m_running)
+            start();
+    }
+    emit stateChanged();
 }
 
 void VirtualDevice::setSimulateAlarm(bool enabled)
@@ -203,14 +226,16 @@ void VirtualDevice::onDisconnected()
     emit logMessage(QStringLiteral("连接已断开"));
     emit stateChanged();
 
-    if (m_running)
+    if (m_running && !m_suspended)
         m_reconnectTimer->start();
 }
 
 void VirtualDevice::tryReconnect()
 {
-    if (m_running && m_socket->state() == QAbstractSocket::UnconnectedState)
+    if (m_running && !m_suspended
+        && m_socket->state() == QAbstractSocket::UnconnectedState) {
         m_socket->connectToHost(m_config.host, m_config.port);
+    }
 }
 
 void VirtualDevice::onReadyRead()

@@ -58,6 +58,19 @@ SimulatorWindow::SimulatorWindow(QWidget *parent)
         m_alarmSim->setChecked(true);
     if (arguments.contains(QStringLiteral("--auto")))
         QTimer::singleShot(300, this, &SimulatorWindow::toggleRunning);
+    const int suspendIndex = arguments.indexOf(QStringLiteral("--suspend"));
+    if (suspendIndex >= 0 && suspendIndex + 1 < arguments.size()) {
+        const QString deviceId = arguments.at(suspendIndex + 1);
+        QTimer::singleShot(3500, this, [this, deviceId] {
+            for (VirtualDevice *device : m_devices) {
+                if (device->id() == deviceId) {
+                    device->setSuspended(true);
+                    appendLog(QStringLiteral("[%1] 按参数要求挂起").arg(deviceId));
+                }
+            }
+            refreshTable();
+        });
+    }
 }
 
 SimulatorWindow::~SimulatorWindow()
@@ -89,19 +102,31 @@ void SimulatorWindow::buildUi()
     root->addWidget(serverBox);
 
     auto *faultBox = new QGroupBox(QStringLiteral("故障注入"), central);
-    auto *faultLayout = new QHBoxLayout(faultBox);
+    auto *faultLayout = new QVBoxLayout(faultBox);
+    auto *faultRow1 = new QHBoxLayout;
+
     auto *disconnectButton = new QPushButton(QStringLiteral("全部断线"), faultBox);
     auto *invalidButton = new QPushButton(QStringLiteral("发送非法报文"), faultBox);
+    auto *suspendButton = new QPushButton(QStringLiteral("选中离线"), faultBox);
+    auto *resumeButton = new QPushButton(QStringLiteral("恢复选中"), faultBox);
+
+    faultRow1->addWidget(disconnectButton);
+    faultRow1->addWidget(invalidButton);
+    faultRow1->addSpacing(12);
+    faultRow1->addWidget(suspendButton);
+    faultRow1->addWidget(resumeButton);
+    faultRow1->addStretch(1);
+    faultLayout->addLayout(faultRow1);
+
+    auto *faultRow2 = new QHBoxLayout;
     m_pauseHeartbeat = new QCheckBox(QStringLiteral("暂停心跳"), faultBox);
     m_noAck = new QCheckBox(QStringLiteral("不应答命令"), faultBox);
     m_alarmSim = new QCheckBox(QStringLiteral("模拟温湿度超限"), faultBox);
-    faultLayout->addWidget(disconnectButton);
-    faultLayout->addWidget(invalidButton);
-    faultLayout->addSpacing(12);
-    faultLayout->addWidget(m_pauseHeartbeat);
-    faultLayout->addWidget(m_noAck);
-    faultLayout->addWidget(m_alarmSim);
-    faultLayout->addStretch(1);
+    faultRow2->addWidget(m_pauseHeartbeat);
+    faultRow2->addWidget(m_noAck);
+    faultRow2->addWidget(m_alarmSim);
+    faultRow2->addStretch(1);
+    faultLayout->addLayout(faultRow2);
     root->addWidget(faultBox);
 
     m_table = new QTableWidget(0, 5, central);
@@ -133,6 +158,8 @@ void SimulatorWindow::buildUi()
     connect(m_runButton, &QPushButton::clicked, this, &SimulatorWindow::toggleRunning);
     connect(disconnectButton, &QPushButton::clicked, this, &SimulatorWindow::onFaultDisconnect);
     connect(invalidButton, &QPushButton::clicked, this, &SimulatorWindow::onInvalidFrames);
+    connect(suspendButton, &QPushButton::clicked, this, &SimulatorWindow::onSuspendSelected);
+    connect(resumeButton, &QPushButton::clicked, this, &SimulatorWindow::onResumeSelected);
     connect(m_pauseHeartbeat, &QCheckBox::toggled, this, &SimulatorWindow::onHeartbeatPaused);
     connect(m_noAck, &QCheckBox::toggled, this, &SimulatorWindow::onNoAckChanged);
     connect(m_alarmSim, &QCheckBox::toggled, this, [this](bool enabled) {
@@ -234,6 +261,36 @@ void SimulatorWindow::onInvalidFrames()
     }
     for (VirtualDevice *device : m_devices)
         device->sendInvalidFrame();
+}
+
+VirtualDevice *SimulatorWindow::currentDevice() const
+{
+    const int row = m_table->currentRow();
+    if (row < 0 || row >= m_devices.size())
+        return nullptr;
+    return m_devices.at(row);
+}
+
+void SimulatorWindow::onSuspendSelected()
+{
+    VirtualDevice *device = currentDevice();
+    if (!device) {
+        appendLog(QStringLiteral("请先在设备表中选中一台设备"));
+        return;
+    }
+    device->setSuspended(true);
+    refreshTable();
+}
+
+void SimulatorWindow::onResumeSelected()
+{
+    VirtualDevice *device = currentDevice();
+    if (!device) {
+        appendLog(QStringLiteral("请先在设备表中选中一台设备"));
+        return;
+    }
+    device->setSuspended(false);
+    refreshTable();
 }
 
 void SimulatorWindow::onHeartbeatPaused(bool paused)

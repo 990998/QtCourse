@@ -26,6 +26,8 @@ private slots:
     void onInvalidFrames();
     void onHeartbeatPaused(bool paused);
     void onNoAckChanged(bool noAck);
+    void onSuspendSelected();
+    void onResumeSelected();
     void refreshTable();
 
 private:
@@ -33,6 +35,7 @@ private:
     void buildDevices();
     void destroyDevices();
     void appendLog(const QString &text);
+    VirtualDevice *currentDevice() const;
 
     QLineEdit *m_hostEdit;
     QSpinBox *m_portSpin;

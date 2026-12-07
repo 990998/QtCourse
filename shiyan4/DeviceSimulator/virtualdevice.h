@@ -31,6 +31,8 @@ public:
     void setHeartbeatPaused(bool paused);
     void setNoAck(bool noAck);
     void setSimulateAlarm(bool enabled);
+    void setSuspended(bool suspended);
+    bool isSuspended() const { return m_suspended; }
     void sendInvalidFrame();
 
     QString id() const { return m_config.id; }
@@ -77,6 +79,7 @@ private:
     bool m_heartbeatPaused = false;
     bool m_noAck = false;
     bool m_simulateAlarm = false;
+    bool m_suspended = false;
 };
 
 #endif // VIRTUALDEVICE_H
