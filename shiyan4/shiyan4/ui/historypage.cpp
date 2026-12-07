@@ -367,22 +367,22 @@ void HistoryPage::exportTelemetry()
                                    : QStringLiteral("温度");
 
     const QStringList header = {QStringLiteral("时间"),
-                                QStringLiteral("时间戳(秒)"),
                                 QStringLiteral("设备ID"),
                                 QStringLiteral("设备名称"),
                                 QStringLiteral("指标"),
-                                QStringLiteral("数值")};
+                                QStringLiteral("数值"),
+                                QStringLiteral("Unix时间戳(秒)")};
 
     QList<QStringList> rows;
     rows.reserve(points.size());
     for (const TelemetryPoint &point : points) {
         rows.append({QDateTime::fromSecsSinceEpoch(point.timestamp)
                          .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")),
-                     QString::number(point.timestamp),
                      deviceId,
                      deviceName,
                      metricName,
-                     QString::number(point.value, 'f', 2)});
+                     QString::number(point.value, 'f', 2),
+                     QString::number(point.timestamp)});
     }
 
     const QString defaultName = QStringLiteral("telemetry_%1_%2_%3.csv")

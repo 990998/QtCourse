@@ -121,7 +121,17 @@ bool DataService::createTables(QString *error)
             " title TEXT,"
             " detail TEXT,"
             " acknowledged INTEGER DEFAULT 0,"
-            " ts INTEGER NOT NULL)")
+            " ts INTEGER NOT NULL)"),
+        QStringLiteral(
+            "CREATE VIEW IF NOT EXISTS v_telemetry AS"
+            " SELECT id, device_id, metric, value,"
+            " datetime(ts, 'unixepoch', 'localtime') AS time_text, ts"
+            " FROM telemetry"),
+        QStringLiteral(
+            "CREATE VIEW IF NOT EXISTS v_event AS"
+            " SELECT id, device_id, level, title, detail, acknowledged,"
+            " datetime(ts, 'unixepoch', 'localtime') AS time_text, ts"
+            " FROM event")
     };
 
     QSqlQuery query(m_db);
